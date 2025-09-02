@@ -1,0 +1,30 @@
+name: Ingest EDGAR filings
+on:
+  schedule: [{ cron: "*/30 * * * *" }]   # every 30 minutes
+  workflow_dispatch: {}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -r requirements.txt
+      - name: Fetch recent filings
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          CIK_LIST: "0001829311"     # add more CIKs comma-separated
+          MAX_ROWS: "5"              # always the most recent 5
+        run: python fetch_edgar.py
+      - name: Commit & push
+        run: |
+          git config user.name "edgar-bot"
+          git config user.email "edgar-bot@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "EDGAR ingest $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            git push
+          else
+            echo "No changes."
+          fi
